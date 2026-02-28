@@ -1,5 +1,20 @@
 # KnowledgeHub Website
 
+> **An experiment to find out what AI code generation can accomplish.**
+>
+> Here my prompt:
+> *Help me to create a new website. It should have the following features: Homepage for free content · Navigation to an area for member content, only accessible for registered users · Login/logout functionality · Register functionality, with email verification workflow · Lost password reset functionality via reset link, sent to email · multi-language DE / EN · Clean, professional design · Footer with Impressum link, when clicked showing some random name and address · Needed backend code to be hosted on railway.com*
+>
+> **What it created:**
+> A full-stack membership website with authentication, bilingual content (EN/DE), and a protected members area — built with Next.js and deployed on Railway.
+>
+> 🔗 Check out the result: *<!-- TODO: add deployed URL -->*
+>
+> 📐 For a deep dive into the system design, see [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)
+> 🧪 For a deep dive into the testing strategy, see [docs/TESTING.md](./docs/TESTING.md)
+
+---
+
 Multilingual (`DE/EN`) member website with:
 
 - Public homepage with free content
@@ -12,27 +27,75 @@ Multilingual (`DE/EN`) member website with:
 
 ## Documentation
 
-- [Architecture](./ARCHITECTURE.md)
-- [Test Strategy](./TEST_STRATEGY.md)
+- [Architecture](./docs/ARCHITECTURE.md)
+- [Testing Strategy](./docs/TESTING.md)
 
 ## Architecture Overview
 
-- **Application style**: Next.js monolith (App Router) containing both frontend and backend routes
-- **Frontend**: localized pages under `src/app/[locale]/*` for `EN/DE`
-- **Backend**: API route handlers under `src/app/api/auth/*`
-- **Data**: Prisma ORM + PostgreSQL
-- **Email**: Resend-based verification and reset workflows
-- **Security model**: JWT session cookie + verified-email gate for member area
+The application is a **Next.js monolith** using the App Router to serve both frontend pages and backend API routes from a single deployment.
 
-For full details, see [`ARCHITECTURE.md`](./ARCHITECTURE.md).
+| Layer | Technology | Location |
+| ----- | ---------- | -------- |
+| Frontend | Next.js Server/Client Components | `src/app/[locale]/*` |
+| Backend API | Next.js Route Handlers | `src/app/api/auth/*` |
+| Database | PostgreSQL via Prisma ORM | `prisma/schema.prisma` |
+| Email | Resend transactional API | `src/lib/email.ts` |
+| Session | Signed JWT in HTTP-only cookie | `src/lib/session.ts` |
+
+**Key design decisions:**
+
+- **Locale-prefixed routing** (`/en/…`, `/de/…`) with middleware-driven redirect from `/` to the default locale.
+- **Token security** — verification and password-reset tokens are hashed (SHA-256) before storage; raw tokens are never persisted.
+- **Password hashing** via bcrypt; session cookies are HTTP-only and secure in production.
+- **Zod validation** on every API payload to ensure type-safe request handling.
+- **Protected member area** gated by both a valid session *and* a verified email address, enforced in middleware and server-side logic.
+
+```text
+Browser → Next.js Pages (localized) → API Routes → Prisma → PostgreSQL
+                                                  → Resend (email)
+```
+
+For full details, see [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md).
 
 ## Testing Strategy Overview
 
-- **Unit tests (Vitest)** validate utility logic in `src/lib/*`
-- **E2E tests (Playwright)** validate critical browser journeys and localization routes
-- **Core gate**: lint + build + unit + E2E should pass before release
+Testing follows a **test-pyramid** approach with fast unit tests at the base and browser-level E2E smoke tests at the top.
 
-For complete strategy details, see [`TEST_STRATEGY.md`](./TEST_STRATEGY.md).
+### Unit Tests (Vitest)
+
+Validate pure business logic in `src/lib/*`:
+
+| Test | What it covers |
+| ---- | -------------- |
+| `i18n.test.ts` | Locale allow-list, dictionary lookup for EN/DE |
+| `crypto.test.ts` | Password hashing & verification, token hash determinism |
+| `validation.test.ts` | Zod schema acceptance/rejection, default locale assignment |
+
+```powershell
+npm run test:unit            # run unit suite
+npm run test:unit:coverage   # with coverage report
+```
+
+### E2E Smoke Tests (Playwright)
+
+Validate critical user-facing journeys in a real browser:
+
+| Test | What it covers |
+| ---- | -------------- |
+| Root redirect | `/` → `/en` |
+| Homepage rendering | EN and DE content appears correctly |
+| Auth pages | `/en/login` and `/en/register` are reachable |
+| Impressum | Footer link navigates to `/en/impressum` with legal content |
+
+```powershell
+npm run test:e2e
+```
+
+### Quality Gate
+
+Before any release: **lint → build → unit tests → E2E tests** must all pass.
+
+For complete strategy details, see [`docs/TESTING.md`](./docs/TESTING.md).
 
 ## Tech Stack
 
